@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Saving Pibble</title>
+<meta name="claude:search" content="A pixel-art browser game for a Japanese class. Pibble, a digitized dog, sends you on a mission: collect the broken kintsugi pieces before the hundred puppies get them. A night train travels through time, from space and the dinosaurs to old Japan, the moon landing and today. At each station a photo from my life develops, you step into it, explore a big level and find the hidden photos and their Japanese captions. Ends in a gallery walk past every photo. Bilingual Japanese and English with furigana, keyboard or touch controls.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  body{display:flex;align-items:center;justify-content:center}
+  #wrap{position:relative;background:#000}
+  #game{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+  #hi{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  #ui{position:absolute;inset:0;pointer-events:none;font-family:'DotGothic16','Hiragino Kaku Gothic ProN','Yu Gothic','Meiryo',monospace;color:#fff;line-height:1.35;overflow:hidden}
+  .hidden{display:none!important}
+  /* language modes */
+  .en{display:block;font-size:.72em;opacity:.85}
+  .lang-jp .en:not(.only){display:none}
+  .lang-en .jp:not(.only){display:none}
+  .lang-en .en{font-size:1em;opacity:1}
+  .inl .en{display:inline;font-size:.85em}
+  .lang-both .inl .en::before{content:' / '}
+  rt{font-size:.5em;opacity:.9}
+
+  #hud{position:absolute;top:.4em;left:.5em;right:.5em;display:flex;justify-content:space-between;font-size:.85em;text-shadow:0 .12em 0 #000;gap:.5em}
+  #hud>span{background:rgba(10,10,30,.65);padding:.15em .5em;border-radius:.3em}
+  #hud>span:empty{display:none}
+  #hud .en{display:inline;margin-left:.4em;font-size:.8em}
+
+  #dialog{position:absolute;left:4%;right:4%;bottom:4%;min-height:20%;background:rgba(12,14,40,.94);border:.2em solid #e8e0c8;box-shadow:0 0 0 .2em #1a1a3a;border-radius:.4em;padding:.45em .8em .6em;font-size:1.05em;pointer-events:auto}
+  #portrait{float:left;width:3.6em;height:2.9em;margin:.15em .6em .1em 0;background:#0a1a2a;border:.12em solid #4af0ff;border-radius:.25em}
+  .wbanner{font-size:1.9em;color:#ffe066;text-shadow:0 .1em 0 #d8303a,0 .2em 0 #000}
+  #dialog .en.blur{filter:blur(.3em);opacity:.55;cursor:pointer;position:relative}
+  #dialog .entip{position:absolute;right:2.6em;bottom:.3em;font-size:.65em;color:#f2c14e;background:rgba(242,193,78,.15);border:.1em solid #f2c14e;border-radius:.3em;padding:0 .4em;visibility:hidden;pointer-events:auto}
+  #dialog .who{color:#f2c14e;font-size:.8em;margin-bottom:.1em}
+  #dialog .who:empty{display:none}
+  #dialog .next{position:absolute;right:.6em;bottom:.25em;animation:blink 1s steps(2) infinite;color:#f2c14e}
+  @keyframes blink{50%{opacity:0}}
+  @keyframes pop{0%{transform:scale(.2);opacity:0}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+  @keyframes drop{0%{transform:translate(-50%,-40%);opacity:0}100%{transform:translate(-50%,0);opacity:1}}
+
+  #prompt{position:absolute;left:0;right:0;bottom:5%;text-align:center;font-size:.9em;animation:blink 1.2s steps(2) infinite;text-shadow:0 .12em 0 #000}
+  #prompt .en{display:inline;margin-left:.4em}
+
+  #center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;text-shadow:0 .15em 0 #000;gap:.4em;padding:0 6%}
+  #center.top{justify-content:flex-start;padding-top:9%}
+  .title{font-size:1.9em;color:#ffe9a8;line-height:1.5}
+  .title.gt{font-size:2.6em;letter-spacing:.06em;color:#bff6ff;text-shadow:0 0 .3em #4af0ff,0 .12em 0 #000;margin-top:2.2em}
+  .fadein{animation:fin 1.1s ease-out both}
+  @keyframes fin{from{opacity:0;filter:blur(.2em)}to{opacity:1;filter:none}}
+  #dialog.top{top:4%;bottom:auto}
+  /* ---------------- Pibble Quiz ---------------- */
+  .quizchip{pointer-events:auto;cursor:pointer;display:inline-block;margin-top:1.2em;padding:.3em .8em;border:.12em solid #4af0ff;border-radius:.4em;background:rgba(10,20,50,.85);color:#bff6ff;font-size:.8em}
+  .quizchip small{opacity:.6}
+  #quiz{position:fixed;inset:0;z-index:50;background:radial-gradient(ellipse at 50% 40%,#1a1f5a 0%,#080a24 70%);color:#fff;font-family:'DotGothic16','Hiragino Kaku Gothic ProN','Yu Gothic','Meiryo',monospace;display:flex;flex-direction:column;align-items:center;gap:1.4vh;padding:2vh 2vw;box-sizing:border-box;overflow:hidden;font-size:clamp(14px,2.2vmin,26px)}
+  #quiz.hidden{display:none}
+  #quiz::before{content:"";position:absolute;inset:0;background-image:radial-gradient(#fff 1px,transparent 1.5px);background-size:47px 53px;opacity:.25;pointer-events:none}
+  #quiz>*{position:relative}
+  #quiz .qen{font-size:.62em;opacity:.8}
+  #quiz rt{font-size:.45em}
+  .qtop{display:flex;align-items:center;gap:1.2em;width:100%;justify-content:center}
+  .qtop.small{font-size:.85em}
+  .qtitle{font-size:2.2em;text-align:center;color:#bff6ff;text-shadow:0 0 .3em #4af0ff}
+  .qq{flex:1;text-align:center;font-size:1.45em;background:rgba(255,255,255,.08);border-radius:.4em;padding:.25em .6em}
+  .qnum{color:#ffe066;white-space:nowrap}
+  .qtime{min-width:2.2em;height:2.2em;border-radius:50%;background:#8a3ad8;display:flex;align-items:center;justify-content:center;font-size:1.4em}
+  .qbar{width:100%;height:.5em;background:rgba(255,255,255,.12);border-radius:.3em;overflow:hidden}
+  .qbar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#4af0ff,#8a3ad8);transition:width .25s linear}
+  .qmid{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:2vw;width:100%}
+  .qphoto{max-height:100%;max-width:50vw;object-fit:contain;border:.25em solid #fff;border-radius:.3em;box-shadow:0 0 2em rgba(74,240,255,.35);image-rendering:auto}
+  .qans{font-size:2em;text-align:center;line-height:1}
+  .qans small{font-size:.35em;opacity:.8}
+  .qgrid{display:grid;grid-template-columns:1fr 1fr;gap:1vh 1vw;width:100%}
+  .qgrid.phone{flex:1;grid-template-rows:1fr 1fr}
+  .qt{position:relative;display:flex;align-items:center;gap:.6em;background:var(--c);color:#fff;border:0;border-bottom:.3em solid rgba(0,0,0,.3);border-radius:.4em;padding:.5em .8em;font:inherit;font-size:1.25em;text-align:left;cursor:pointer;min-height:2.8em;transition:opacity .3s,transform .15s}
+  .qt:active{transform:scale(.97)}
+  .qt b{font-size:1.3em;opacity:.9}
+  .qt em{margin-left:auto;font-style:normal;font-size:1.3em}
+  .qt i{position:absolute;right:.4em;top:-.5em;font-style:normal;font-size:1.6em;color:#fff;text-shadow:0 0 .3em #000}
+  .qt.no{opacity:.25}
+  .qt.ok{box-shadow:0 0 0 .2em #fff,0 0 1.5em var(--c);transform:scale(1.03)}
+  .qt.pick{outline:.2em dashed #fff}
+  .qgrid.phone .qt{font-size:1.1em;justify-content:center;flex-direction:column;gap:.2em;text-align:center}
+  .qb{font:inherit;font-size:1.1em;padding:.45em 1.1em;border-radius:.4em;border:.12em solid #4af0ff;background:rgba(10,20,50,.9);color:#bff6ff;cursor:pointer}
+  .qb.go{background:#4af0ff;color:#08102a;border-color:#fff}
+  .qbtns{display:flex;gap:1em;margin-top:auto}
+  .qhow{text-align:center;font-size:1.3em;max-width:90%}
+  .qcount{color:#ffe066;font-size:1.3em}
+  .qnames{display:flex;flex-wrap:wrap;gap:.5em;justify-content:center;max-width:90%;max-height:20vh;overflow:auto}
+  .qchip{background:rgba(255,255,255,.12);border-radius:1em;padding:.2em .8em;animation:fin .4s ease-out both}
+  .qpib{width:22vmin;aspect-ratio:317/217;position:relative;animation:qbob 2.2s ease-in-out infinite;filter:drop-shadow(0 0 .6em rgba(74,240,255,.8))}
+  .qpib div,.qpib::after{position:absolute;inset:0;background:url(img/pibble.png) center/100% 100% no-repeat}
+  .qpib::after{content:"";background:repeating-linear-gradient(0deg,rgba(74,240,255,.18) 0 2px,transparent 2px 5px);-webkit-mask:url(img/pibble.png) center/100% 100%;mask:url(img/pibble.png) center/100% 100%}
+  .qpib.big{width:38vmin}
+  .qpib.small{width:18vmin}
+  .qpib.side{width:28vmin}
+  .qpib.hop{animation:qhop .5s ease-in-out infinite alternate}
+  @keyframes qbob{50%{transform:translateY(-.6em) rotate(2deg)}}
+  @keyframes qhop{to{transform:translateY(-1.2em) rotate(-4deg)}}
+  .qboard{display:flex;align-items:center;gap:4vw;flex:1}
+  .qlist{list-style:none;counter-reset:r;padding:0;margin:0;min-width:40vw}
+  .qlist li{counter-increment:r;display:flex;gap:1em;align-items:center;background:rgba(255,255,255,.1);margin:.4em 0;padding:.5em 1em;border-radius:.4em;font-size:1.3em;animation:fin .4s ease-out both}
+  .qlist li::before{content:counter(r);color:#ffe066;width:1.2em}
+  .qlist li:first-child{background:rgba(255,208,74,.3)}
+  .qlist .qs{margin-left:auto;color:#bff6ff}
+  .qpod{display:flex;align-items:flex-end;gap:1.5vw;flex:1}
+  .qp{display:flex;flex-direction:column;align-items:center;width:20vw;animation:fin .8s ease-out both}
+  .qpn{font-size:1.3em;margin-bottom:.2em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .qps{color:#bff6ff;margin-bottom:.3em}
+  .qpb{width:100%;background:linear-gradient(#4af0ff,#3e7bfa);border-radius:.4em .4em 0 0;display:flex;justify-content:center;padding-top:.3em;font-size:2em;color:#08102a}
+  .qp.p1 .qpb{height:22vh;background:linear-gradient(#ffe066,#f0a400)}
+  .qp.p2 .qpb{height:15vh}
+  .qp.p3 .qpb{height:10vh;background:linear-gradient(#ffb38a,#e5484d)}
+  .qp.p1{animation-delay:.6s}
+  .qjoin{display:flex;flex-direction:column;gap:.8em;align-items:center;width:min(90%,22em)}
+  .qjoin input{font:inherit;font-size:1.3em;width:100%;padding:.5em;border-radius:.4em;border:.12em solid #4af0ff;background:#0a1430;color:#fff;text-align:center;-webkit-user-select:text;user-select:text;touch-action:auto}
+  .qme{align-self:flex-end;background:rgba(255,255,255,.12);border-radius:1em;padding:.2em .8em}
+  .qres{font-size:2.2em;text-align:center;padding:.3em 1em;border-radius:.4em}
+  .qres.ok{background:#2fb36d}
+  .qres.no{background:#e5484d}
+  #qbanner{position:fixed;top:.6em;left:50%;transform:translateX(-50%);z-index:40;display:flex;gap:.8em;align-items:center;background:rgba(10,20,50,.95);border:.15em solid #ffe066;border-radius:.6em;padding:.4em .6em .4em 1em;color:#fff;font-family:'DotGothic16',monospace;font-size:clamp(14px,2.4vmin,22px);box-shadow:0 0 1em rgba(255,224,102,.5);animation:fin .5s ease-out both}
+  #qbanner.hidden{display:none}
+  #qbanner button{font:inherit;background:#ffe066;color:#08102a;border:0;border-radius:.4em;padding:.3em .9em;cursor:pointer}
+
+  .slam{animation:slam .5s cubic-bezier(.2,1.6,.4,1) both}
+  @keyframes slam{from{transform:scale(3.5);opacity:0;filter:blur(.3em)}to{transform:scale(1);opacity:1;filter:none}}
+  .cgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:.45em;font-size:.72em;max-width:92%}
+  .cbox{background:rgba(10,14,40,.96);border:.12em solid #4af0ff;border-radius:.35em;padding:.35em .5em;line-height:1.25}
+  .cbox .ck{color:#ffe066;font-size:1.25em;margin-bottom:.1em}
+  .title .en{font-size:.45em;color:#cfd4ff}
+  .sub{font-size:.8em;opacity:.8}
+  .blink{animation:blink 1.2s steps(2) infinite;margin-top:.6em}
+  .help{font-size:.6em;opacity:.7;margin-top:.4em}
+  .banner{font-size:3em;color:#f2c14e;animation:pop .45s ease-out}
+  .banner .en{font-size:.35em}
+  .shardtxt{font-size:1em;color:#f2c14e}
+  #center.galpos{justify-content:flex-end;padding-bottom:13%}
+  .gal{font-size:1.1em;color:#ffe9a8;background:rgba(10,10,30,.6);padding:.2em .8em;border-radius:.3em}
+  .gal-age{font-size:.7em;color:#fff}
+  #hud .bonus{color:#ffe066}
+
+  /* station sign (駅名標) */
+  #sign{position:absolute;left:50%;top:7%;transform:translate(-50%,0);width:60%;background:#f6f6f0;color:#1a1a1a;border-radius:.3em;box-shadow:0 .3em 0 #0009;text-align:center;padding-top:.35em;overflow:hidden;animation:drop .4s ease-out}
+  .sg-when{font-size:.6em;color:#666}
+  .sg-kana{font-size:.75em;color:#333}
+  .sg-name{font-size:2.2em;font-weight:bold;letter-spacing:.08em;line-height:1.1}
+  .sg-en{font-size:.75em;color:#444}
+  .sg-bar{display:flex;justify-content:space-between;background:#2a7a3a;color:#fff;font-size:.7em;padding:.25em .5em;margin-top:.3em}
+  .sg-age{background:#1a1a1a;color:#f2c14e;font-size:.7em;padding:.25em}
+  .sg-age .en{display:inline;margin-left:.5em}
+
+  /* polaroid */
+  #polaroid{position:absolute;left:50%;top:37%;transform:translate(-50%,-50%) rotate(-3deg);transform-origin:50% 42%;background:#f4f1e8;padding:.55em .55em 0;box-shadow:0 .4em 1em #000b}
+  #photo{position:relative;width:10em;height:10em;background:#222;overflow:hidden}
+  #photo img,#photo canvas{width:100%;height:100%;object-fit:cover;display:block}
+  #photo canvas.px{image-rendering:pixelated}
+  .ph-tag{position:absolute;left:0;right:0;bottom:0;background:#000a;color:#fff;font-size:.62em;padding:.25em;text-align:center;line-height:1.3}
+  .ph-tag small{display:block;opacity:.7;font-size:.8em}
+  #cap{color:#2a2a2a;font-size:.62em;text-align:center;padding:.3em 0 .45em;min-height:1.6em;max-width:16em}
+  #cap .en{color:#666}
+
+  #qpanel{position:absolute;left:50%;top:13%;transform:translateX(-50%);background:rgba(20,14,8,.88);border:.15em solid #f2c14e;padding:.3em .8em;text-align:center;border-radius:.3em;min-width:45%;max-width:90%}
+  .qn{font-size:.65em;color:#f2c14e}
+  .qn .en{display:inline;margin-left:.4em}
+  .qlabel{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#1a1a1a;padding:.1em .4em;border-radius:.25em;white-space:nowrap;box-shadow:0 .15em 0 #0008}
+  .qlabel.wrong{background:#d84a4a;color:#fff}
+  .qlabel.right{background:#f2c14e}
+  .word{white-space:nowrap}
+  .word span{display:inline-block;margin:0 .08em;font-size:1.5em;color:#777}
+  .word span.got{color:#f2c14e}
+  .word span.cur{color:#fff;text-decoration:underline}
+  .meaning{font-size:.8em;color:#cfe}
+  .meaning .en{display:inline;margin-left:.4em}
+
+  #fade{position:absolute;inset:0;opacity:0;background:#000}
+  #langbadge{position:absolute;right:.4em;bottom:.25em;font-size:.55em;opacity:.55}
+
+  /* touch controls */
+  #touch{position:fixed;inset:0;pointer-events:none;z-index:5}
+  #touch .tb{position:absolute;pointer-events:auto;width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);color:#fff;font:bold 22px sans-serif;display:flex;align-items:center;justify-content:center;touch-action:none}
+  #touch .tb.on{background:rgba(242,193,78,.5)}
+  #rotate{position:fixed;inset:0;background:#0b0d22;color:#fff;font-family:'DotGothic16',sans-serif;display:none;align-items:center;justify-content:center;text-align:center;z-index:10;font-size:20px;padding:20px}
+  @media (orientation:portrait) and (pointer:coarse){ #rotate{display:flex} }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="320" height="180"></canvas>
+  <canvas id="hi" width="1280" height="720"></canvas>
+  <div id="ui" class="lang-both">
+    <div id="hud" class="hidden"><span id="hud-l"></span><span id="hud-r"></span></div>
+    <div id="center" class="hidden"></div>
+    <div id="sign" class="hidden"></div>
+    <div id="polaroid" class="hidden"><div id="photo"></div><div id="cap"></div></div>
+    <div id="labels"></div>
+    <div id="qpanel" class="hidden"></div>
+    <div id="prompt"></div>
+    <div id="dialog" class="hidden"><canvas id="portrait" class="hidden" width="80" height="64"></canvas><div class="who"></div><div class="txt"><div class="jp"></div><div class="en"></div></div><div class="entip">▲ English?</div><div class="next">▼</div></div>
+    <div id="langbadge"></div>
+    <div id="fade"></div>
+  </div>
+</div>
+<div id="touch" class="hidden">
+  <div class="tb" data-k="left"  style="left:12px;bottom:58px">◀</div>
+  <div class="tb" data-k="right" style="left:124px;bottom:58px">▶</div>
+  <div class="tb" data-k="up"    style="left:68px;bottom:108px">▲</div>
+  <div class="tb" data-k="down"  style="left:68px;bottom:8px">▼</div>
+  <div class="tb" data-k="a"     style="right:20px;bottom:30px;width:76px;height:76px">Z</div>
+  <div class="tb hidden" id="tb-fire" data-k="b" style="right:108px;bottom:22px;width:64px;height:64px;font-size:28px">🍔</div>
+  <div class="tb" data-k="lang"  style="right:20px;top:12px;width:44px;height:44px;font-size:13px">言/A</div>
+</div>
+<div id="rotate">📱↻<br>横向きにしてください<br><small>Please rotate your phone sideways</small></div>
+<script src="story.js"></script>
+<script src="game.js"></script>
+<script src="quiz.js"></script>
+</body>
+</html>
