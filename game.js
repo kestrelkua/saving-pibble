@@ -829,23 +829,34 @@ const WEAPONS = {
 };
 const BURGER = ['.ooooo.', 'oowoowo', 'ggggggg', 'ddddddd', '.ooooo.'];
 const BURGER_PAL = { o: '#e0a040', w: '#fff4d0', g: '#4ac040', d: '#6a3a1a' };
-function aimDir(P, foes) {
-  let best = 0, bd = 230; const px = P.x + 3, py = P.y + P.h / 2;
-  for (const f of foes) { if (!f.alive) continue; const fx = f.x + f.w / 2, d = Math.abs(fx - px); if (d < bd && Math.abs(f.y - py) < 90) { bd = d; best = Math.sign(fx - px) || 1; } }
-  return best || P.face;
+// auto-aim: the weapon swivels toward the nearest puppy (up, down, left or right) and the shot is
+// thrown on an arc that actually lands on it, so it never sails over their tiny heads.
+function aimTarget(P, foes) {
+  let best = null, bd = 240; const px = P.x + 3, py = P.y + P.h / 2;
+  for (const f of foes) { if (!f.alive) continue; const fx = f.x + f.w / 2, fy = f.y - f.h / 2, d = Math.hypot(fx - px, (fy - py) * 1.3); if (d < bd && Math.abs(fy - py) < 110) { bd = d; best = f; } }
+  return best;
 }
 function fireWeapon(P, shots, foes) {
   const w = G.weapon; if (!w) return;
-  const d = aimDir(P, foes), x = P.x + 3 + d * 5, y = P.y + Math.min(6, P.h * 0.35);
+  const tg = aimTarget(P, foes);
+  const d = tg ? (Math.sign(tg.x + tg.w / 2 - (P.x + 3)) || P.face) : P.face, x = P.x + 3 + d * 5, y = P.y + Math.min(6, P.h * 0.35);
   P.face = d;
   for (const f of foes) if (f.alive && !f.boss && Math.abs(f.x + f.w / 2 - (P.x + 3)) < 12 && Math.abs(f.y - (P.y + P.h)) < 14) killFoe(f, fireWeapon.onKill); // point-blank
-  const burger = () => shots.push({ k: 'burger', x, y, vx: d * 175 + P.vx * 0.3, vy: -120, g: 330, life: 1.6, boom: rnd() < 0.4, b: 1 });
-  const fry = (s = 0) => shots.push({ k: 'fry', x, y: y + 1, vx: d * 280, vy: s + (rnd() - 0.5) * 24, g: 0, life: 0.6 });
+  // velocity that hits the target with speed spd under gravity g (falls back to the old straight throw)
+  const aim = (spd, g, vx0, vy0) => {
+    if (!tg) return [vx0, vy0];
+    const lead = (tg.vx || 0) * 0.12, tx = tg.x + tg.w / 2 + lead, ty = tg.y - tg.h / 2;
+    const dx = tx - x, dy = ty - y, tt = clamp(Math.hypot(dx, dy) / spd, 0.07, 1.1);
+    return [dx / tt, dy / tt - 0.5 * g * tt];
+  };
+  if (tg) { P.aimA = Math.atan2(tg.y - tg.h / 2 - y, Math.abs(tg.x + tg.w / 2 - x) + 1); P.aimT = G.t; }
+  const burger = () => { const [vx, vy] = aim(190, 330, d * 175 + P.vx * 0.3, -120); shots.push({ k: 'burger', x, y, vx, vy, g: 330, life: 1.6, boom: rnd() < 0.4, b: 1 }); };
+  const fry = (s = 0) => { const [vx, vy] = aim(280, 0, d * 280, 0); shots.push({ k: 'fry', x, y: y + 1, vx, vy: vy + s + (rnd() - 0.5) * 24, g: 0, life: 0.6 }); };
   if (w === 'burger') { burger(); tone(180, 0.12, 'square', 0.05, 220); }
   else if (w === 'fries') { fry(); tone(900 + rnd() * 200, 0.03, 'square', 0.025); }
-  else if (w === 'nugget') { shots.push({ k: 'nug', x, y, vx: d * 150, vy: -170, g: 430, life: 0.95, boom: true, bounce: true }); tone(300, 0.08, 'triangle', 0.05, 200); }
-  else if (w === 'taco') { shots.push({ k: 'taco', x, y, vx: d * 210, vy: -40, g: 120, life: 1.2, pierce: 3, spin: 0 }); tone(420, 0.1, 'square', 0.045, -150); }
-  else if (w === 'shake') { shots.push({ k: 'shake', x, y, vx: d * 240, vy: -20, g: 60, life: 1.2, boom: true }); tone(140, 0.2, 'sawtooth', 0.06, 200); }
+  else if (w === 'nugget') { const [vx, vy] = aim(150, 430, d * 150, -170); shots.push({ k: 'nug', x, y, vx, vy, g: 430, life: 1.2, boom: true, bounce: true }); tone(300, 0.08, 'triangle', 0.05, 200); }
+  else if (w === 'taco') { const [vx, vy] = aim(220, 120, d * 210, -40); shots.push({ k: 'taco', x, y, vx, vy, g: 120, life: 1.2, pierce: 3, spin: 0 }); tone(420, 0.1, 'square', 0.045, -150); }
+  else if (w === 'shake') { const [vx, vy] = aim(240, 60, d * 240, -20); shots.push({ k: 'shake', x, y, vx, vy, g: 60, life: 1.2, boom: true }); tone(140, 0.2, 'sawtooth', 0.06, 200); }
   else { burger(); fry(-40); fry(0); fry(40); tone(220, 0.12, 'square', 0.05, 300); }
   burst(x, y, 3, ['#fff', '#ffd04a'], 30, 0.2, 0);
 }
@@ -868,7 +879,7 @@ function updShots(shots, dt, plats, foes, onKill, extraHit) {
     }
     for (const f of foes) {
       if (gone || !f.alive) continue;
-      if (s.x > f.x - 2 && s.x < f.x + f.w + 2 && s.y > f.y - f.h - 3 && s.y < f.y + 2) {
+      if (s.x > f.x - 4 && s.x < f.x + f.w + 4 && s.y > f.y - f.h - 6 && s.y < f.y + 3) {
         if (f.boss) { f.hit(s); gone = true; continue; }
         if (s.boom) explode(s.x, s.y, s.k === 'nug' ? 30 : 24, foes, onKill); else killFoe(f, onKill);
         if (s.pierce) { s.pierce--; if (s.pierce > 0) continue; } gone = true;
@@ -891,8 +902,11 @@ function drawShots(shots, cx, cy, t) {
 }
 function drawGun(P, sx, by) {
   if (!G.weapon) return; const { legH, bodyH } = bodyDims(P.age); const y = Math.round(by - legH - bodyH + 1), f = P.face > 0;
-  const x = Math.round(f ? sx + 3 : sx - 3); const c = G.weapon === 'nugget' ? '#e8902a' : G.weapon === 'taco' ? '#3a9a4a' : G.weapon === 'shake' ? '#ff8ab0' : '#d8303a';
-  R(x, y, 8, 3, c); R(f ? x + 8 : x - 1, y, 1, 3, '#ffd04a'); R(x + 2, y + 1, 4, 1, '#ffd04a');
+  const c = G.weapon === 'nugget' ? '#e8902a' : G.weapon === 'taco' ? '#3a9a4a' : G.weapon === 'shake' ? '#ff8ab0' : '#d8303a';
+  const since = G.t - (P.aimT || -9), a = since < 0.7 ? clamp(P.aimA || 0, -1.2, 1.2) * Math.min(1, (0.7 - since) * 4) : 0;
+  ctx.save(); ctx.translate(Math.round(f ? sx + 3 : sx + 5) + 0.5, y + 1.5); if (!f) ctx.scale(-1, 1); ctx.rotate(a);
+  ctx.fillStyle = c; ctx.fillRect(0, -1.5, 8, 3); ctx.fillStyle = '#ffd04a'; ctx.fillRect(8, -1.5, 1, 3); ctx.fillRect(2, -0.5, 4, 1);
+  ctx.restore();
 }
 // one puppy: runs at you, hops gaps and walls, jumps up to reach you
 function newPuppy(x, y, sp) { return { x, y, w: 10, h: 5, vx: 0, vy: 0, sp, alive: true, pup: true, onG: false, face: 1, col: PUP_COLS[Math.floor(rnd() * PUP_COLS.length)], t: rnd() * 5 }; }
@@ -1742,26 +1756,84 @@ function drawWhale(x, y, mouth, t) {
   if (mouth > 0) { R(x - 4, y + 26, 40, Math.round(mouth * 16), '#5a0a1a'); for (let k = 0; k < 6; k++) R(x + k * 6, y + 26, 2, 3, '#f4f4f4'); }
   for (let k = 0; k < 5; k++) { const a = (t * 1.5 + k * 0.2) % 1; R(x + 60 + (k - 2) * 3 * a * 4, y - 8 - a * 26, 2, 3, '#cfefff'); }
 }
+function poly(pts, c) { ctx.fillStyle = c; ctx.beginPath(); pts.forEach((q, k) => k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.fill(); }
+// the whale bursting straight up out of the lake, jaws wide open. (0,0) = the jaw hinge.
+function drawBreach(cx, ty, open, t, ang = 0) {
+  const lerp = (a, b, u) => a + (b - a) * u;
+  ctx.save(); ctx.translate(Math.round(cx), Math.round(ty)); ctx.rotate(ang);
+  for (let k = 0; k < 11; k++) circ(0, 8 + k * 14, 31 - k * 0.9, '#2a4a78');
+  R(6, 2, 20, 150, '#c8d8e8'); for (let k = 0; k < 5; k++) R(9 + k * 4, 6, 1, 144, '#8aa0b8');
+  for (const [bx, by] of [[-22, 30], [-18, 52], [-25, 70], [-14, 88]]) { R(bx, by, 3, 2, '#9aa8b8'); R(bx + 1, by - 1, 1, 1, '#c8d0d8'); }
+  const L = [lerp(-3, -52, open), lerp(-30, -40, open)], Rt = [lerp(3, 52, open), lerp(-30, -40, open)];
+  if (open < 0.6) circ(0, 0, 26, '#2a4a78');
+  if (open > 0.05) {
+    poly([[-24, 6], L, [0, -20 * open], Rt, [24, 6]], '#4a0614');
+    circ(0, 2, Math.round(10 * open + 2), '#c84a5a');
+    for (let k = 1; k < 8; k++) { const u = k / 8; R(lerp(-20, L[0], u) + 2, lerp(4, L[1], u), 3, 2, '#f4f4f4'); R(lerp(20, Rt[0], u) - 4, lerp(4, Rt[1], u), 3, 2, '#f4f4f4'); }
+  }
+  poly([[-31, 14], L, [-18, 6]], '#2a4a78'); poly([[31, 14], Rt, [18, 6]], '#c8d8e8');
+  poly([[-31, 14], [-31, 4], L], '#2a4a78'); poly([[31, 14], [31, 4], Rt], '#2a4a78');
+  R(-24, 16, 6, 6, '#fff'); R(-22, 17, 3, 3, '#111');
+  ctx.restore();
+}
 function WhaleScene(i) {
-  const st = S.stations[i], W8 = st.whale; let t = 0, ph = 'rise', wy = 190, mouth = 0;
-  const P = newPlayer(ageOf(i, st)); fitRide(P); P.x = 40; P.y = 118 - P.h; P.onGround = true; P.face = 1;
+  // calm lake → a shadow under you → the whale EXPLODES out of the water, mouth open → CHOMP → it dives.
+  const st = S.stations[i], W8 = st.whale, WY = 118; let t = 0, ph = 'calm', T0 = 0;
+  let by = 230, open = 1, ang = 0, bx = 170, vy = 0, eaten = false, wy = 200, raftOn = true;
+  const P = newPlayer(ageOf(i, st)); fitRide(P); P.x = 166; P.y = WY - P.h + 2; P.onGround = true; P.face = 1;
+  const pib = { x: P.x - 22, y: P.y - 18, s: 1 };
+  const go = n => { ph = n; T0 = t; };
+  const splash = (x, n, sp) => { burst(x, WY, n, ['#ffffff', '#cfefff', '#8ac8ff', '#ffffff'], sp, 1.2, 220, 2); burst(x, WY, n / 2, ['#ffffff', '#cfefff'], sp * 0.6, 0.9, 160, 1); };
   return {
-    P, enter() { setMusic(null); sfx.boom(); G.shake = 6; },
+    P, enter() { setMusic(st.theme); },
     update(dt) {
-      t += dt; if (Math.random() < 0.2) G.shake = Math.max(G.shake, ph === 'rise' ? 2 : 0);
-      if (ph === 'rise') { wy -= 50 * dt; if (wy <= 82) { wy = 82; ph = 'talk'; setMusic('dino'); say(W8.appear, () => { ph = 'open'; t = 0; }); } }
-      if (ph === 'open') { mouth = Math.min(1, mouth + dt * 2); if (mouth >= 1) { ph = 'suck'; t = 0; sfx.warp(); } }
-      if (ph === 'suck') { P.x += (100 - P.x) * dt * 2.5; P.y += (wy + 30 - P.y) * dt * 2.5; if (t > 1.2) { ph = 'gulp'; mouth = 0; sfx.boom(); G.shake = 6; transition('#000', 0.8, () => setScene(StageScene(i, 'inside'))); } }
+      t += dt; const u = t - T0;
+      if (ph === 'calm' && u > 1.8) { go('shadow'); setMusic(null); tone(1400, 0.12, 'square', 0.04); }
+      else if (ph === 'shadow') { G.shake = Math.max(G.shake, u * 2.2); if (Math.random() < dt * 8) tone(45 + Math.random() * 20, 0.25, 'sawtooth', 0.05, 10); if (Math.random() < dt * 20) burst(P.x + (Math.random() - 0.5) * 60, WY + 1, 1, ['#cfefff'], 10, 0.5, -20); if (u > 1.3) { go('breach'); sfx.boom(); G.flash = 0.2; G.shake = 10; splash(bx, 70, 190); raftOn = false; burst(P.x, WY, 14, ['#8a5a2a', '#6a3a1a'], 120, 1, 300, 2); tone(70, 0.6, 'sawtooth', 0.08, -40); } }
+      else if (ph === 'breach') {
+        by = 230 - 190 * (1 - Math.pow(1 - Math.min(1, u / 0.45), 3));
+        if (u < 0.45 && Math.random() < 0.6) splash(bx + (Math.random() - 0.5) * 50, 4, 120);
+        P.y += (by - 30 - P.h - P.y) * Math.min(1, dt * 14); P.x += (bx - 3 - P.x) * Math.min(1, dt * 10); P.onGround = false;
+        pib.x += (bx - 8 - pib.x) * dt * 5; pib.y += (by - 40 - pib.y) * dt * 5;
+        if (u > 0.95) { go('chomp'); }
+      }
+      else if (ph === 'chomp') { open = Math.max(0, 1 - u / 0.1); if (open < 0.5 && !eaten) { eaten = true; G.shake = 12; G.flash = 0.25; tone(120, 0.08, 'square', 0.09, -60); tone(60, 0.3, 'sawtooth', 0.09, -30, 0.05); burst(bx, by - 40, 20, ['#fff', '#cfefff'], 100, 0.6, 200, 2); } if (u > 0.55) { go('dive'); vy = -60; } }
+      else if (ph === 'dive') { vy += 240 * dt; by += vy * dt; bx += 55 * dt; ang = Math.min(1.6, ang + dt * 1.5); if (by > 140 && !this.dove) { this.dove = true; splash(bx + 30, 90, 220); sfx.boom(); G.shake = 9; } if (by > 330) { go('quiet'); } }
+      else if (ph === 'quiet' && u > 1.4) { go('surface'); setMusic('dino'); tone(60, 1.2, 'sine', 0.06, 30); }
+      else if (ph === 'surface') { wy = Math.max(84, wy - 45 * dt); if (wy <= 84 && !this.said) { this.said = true; say(W8.appear, () => { go('sink'); sfx.warp(); }); } }
+      else if (ph === 'sink') { wy += 40 * dt; if (u > 1.6 && !this.left) { this.left = true; transition('#000', 0.8, () => setScene(StageScene(i, 'inside'))); } }
     },
     draw() {
+      const u = t - T0;
       THEMES.edo.bg(0, t);
-      R(0, 118, W, 62, '#1a3a6a'); for (let k = 0; k < 30; k++) R((h1(k) * W + Math.sin(t + k) * 6) % W, 122 + h1(k + 3) * 56, 8, 1, '#3a6aaa');
-      R(0, 118, 70, 62, '#4a3a2a'); R(0, 118, 70, 2, '#7a9a4a');
-      drawWhale(96, wy, mouth, t);
-      if (ph !== 'rise') { drawPuppy(150, wy + 2, -1, t, PUP_COLS[3], 2); R(156, wy - 12, 8, 3, '#ffd04a'); R(156, wy - 14, 2, 2, '#ffd04a'); R(159, wy - 14, 2, 2, '#ffd04a'); R(162, wy - 14, 2, 2, '#ffd04a'); }
-      alpha(0.55, () => R(0, Math.max(118, wy + 46), W, 4, '#cfefff'));
-      if (ph !== 'gulp') { drawPlayer(P, 0, '#3a5a8a'); drawPibble(P.x - 22, P.y - 18 + Math.sin(t * 3) * 2, 1, t); }
+      R(0, WY, W, 62, '#1a3a6a'); for (let k = 0; k < 30; k++) R((h1(k) * W + Math.sin(t + k) * 6) % W, WY + 4 + h1(k + 3) * 56, 8, 1, '#3a6aaa');
+      R(0, WY, 70, 62, '#4a3a2a'); R(0, WY, 70, 2, '#7a9a4a');
+      if (ph === 'shadow') { // something HUGE is coming up under you
+        alpha(Math.min(0.7, u * 0.6), () => { ctx.fillStyle = '#05101e'; ctx.beginPath(); ctx.ellipse(bx, WY + 22, 14 + u * 40, 6 + u * 12, 0, 0, Math.PI * 2); ctx.fill(); });
+        for (let k = 0; k < 3; k++) { const r = ((u * 40 + k * 18) % 54); alpha(0.5 * (1 - r / 54), () => { ctx.strokeStyle = '#cfefff'; ctx.beginPath(); ctx.ellipse(bx, WY + 1, r, r * 0.22, 0, 0, Math.PI * 2); ctx.stroke(); }); }
+      }
+      if (ph === 'surface' || ph === 'sink') {
+        drawWhale(96, wy, 0, t);
+        drawPuppy(150, wy + 2, -1, t, PUP_COLS[3], 2); R(156, wy - 12, 8, 3, '#ffd04a'); R(156, wy - 14, 2, 2, '#ffd04a'); R(159, wy - 14, 2, 2, '#ffd04a'); R(162, wy - 14, 2, 2, '#ffd04a');
+      }
+      if (raftOn) { R(P.x - 8, WY, 22, 3, '#8a5a2a'); R(P.x - 8, WY, 22, 1, '#b08040'); }
+      if (!eaten && (ph === 'calm' || ph === 'shadow')) { drawPlayer(P, 0, '#3a5a8a'); drawPibble(pib.x, pib.y + Math.sin(t * 3) * 2, 1, t); }
+      if (ph === 'shadow' && u < 0.9) { const bob = Math.abs(Math.sin(u * 14)) * 2; R(pib.x + 6, pib.y - 14 - bob, 2, 6, '#ffd04a'); R(pib.x + 6, pib.y - 6 - bob, 2, 2, '#ffd04a'); }
+      if (ph === 'breach' || ph === 'chomp' || ph === 'dive') {
+        if (!eaten) { drawPlayer(P, 0, '#3a5a8a'); drawPibble(pib.x, pib.y, 1, t); }
+        drawBreach(bx, by, open, t, ang);
+        if (ph === 'breach') for (let k = 0; k < 7; k++) { const h = (1 - Math.min(1, u / 0.9)) * (30 + h1(k) * 40); alpha(0.8, () => tri(bx - 48 + k * 16, WY + 2, 5, h, '#e8f8ff')); }
+      }
+      alpha(0.82, () => R(0, WY + 3, W, 62, '#1a3a6a'));
+      alpha(0.55, () => R(0, WY, W, 3, '#cfefff'));
+      R(0, WY, 70, 62, '#4a3a2a'); R(0, WY, 70, 2, '#7a9a4a');
       drawParts(0);
+      if (ph === 'chomp' && u < 0.3) { alpha(1 - u / 0.3, () => R(0, 0, W, H, '#fff')); }
+      if (ph === 'chomp' || (ph === 'dive' && u < 0.6)) {
+        const k = ph === 'chomp' ? Math.min(1, u * 6) : 1; // big CHOMP!! text
+        ctx.save(); ctx.translate(W / 2, 40); ctx.scale(k * 1.6, k * 1.6); ctx.rotate(-0.08);
+        ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#5a0a1a'; ctx.fillText('ガブッ!!', 1, 1); ctx.fillStyle = '#ffd04a'; ctx.fillText('ガブッ!!', 0, 0); ctx.restore();
+      }
     },
   };
 }

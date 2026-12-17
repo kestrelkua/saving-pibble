@@ -173,7 +173,7 @@ window.STORY = {
       // climb up inside it → find the boss's HQ in its brain → boss fight.
       whale: {
         appear: [
-          { who: "pibble", jp: "あっ！[大|おお]きいくじらです！", en: "Whoa! A huge whale!" },
+          { who: "pibble", jp: "えっ！？くじらに[食|た]べられました！", en: "Huh?! We got eaten by a whale!" },
           { who: "boss",   jp: "ワン！ぼくは[子犬|こいぬ]のボスです！", en: "Woof! I'm the Puppy Boss!" },
           { who: "boss",   jp: "このくじらは、ぼくのです！", en: "This whale is mine!" },
         ],
